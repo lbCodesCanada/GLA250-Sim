@@ -1,0 +1,156 @@
+<script>
+  // --- Utility: time display ---
+  function updateTime() {
+    const el = document.getElementById("timeDisplay");
+    const now = new Date();
+    const hh = String(now.getHours()).padStart(2, "0");
+    const mm = String(now.getMinutes()).padStart(2, "0");
+    el.textContent = hh + ":" + mm;
+  }
+  updateTime();
+  setInterval(updateTime, 30_000);
+
+  // --- Gauge ticks (RPM) ---
+  (function createRpmTicks() {
+    const container = document.getElementById("rpmTicks");
+    const totalTicks = 13;
+    const startAngle = -135;
+    const endAngle = 135;
+    const step = (endAngle - startAngle) / (totalTicks - 1);
+
+    for (let i = 0; i < totalTicks; i++) {
+      const tick = document.createElement("div");
+      tick.className = "gauge-tick" + (i % 2 === 0 ? " major" : "");
+      const angle = startAngle + i * step;
+      tick.style.transform = `rotate(${angle}deg) translate(-50%, 0)`;
+      container.appendChild(tick);
+    }
+  })();
+
+  // --- Driving physics state ---
+  const state = {
+    speed: 0,
+    rpm: 900,
+    fuel: 63,
+    temp: 92,
+    gear: "D",
+    modeIndex: 0,
+    modes: ["Comfort", "Sport", "Eco"],
+    steering: 0, // -1 left, +1 right
+    steeringAngle: 0, // degrees
+    throttle: 0,
+    brake: 0,
+    keys: {},
+  };
+
+  // --- Elements ---
+  const speedValueEl = document.getElementById("speedValue");
+  const rpmValueEl = document.getElementById("rpmValue");
+  const rpmArcEl = document.getElementById("rpmArc");
+  const fuelValueEl = document.getElementById("fuelValue");
+  const fuelBarEl = document.getElementById("fuelBar");
+  const tempValueEl = document.getElementById("tempValue");
+  const tempBarEl = document.getElementById("tempBar");
+  const gearIndicatorsEl = document.getElementById("gearIndicators");
+  const driveModeEl = document.getElementById("driveMode");
+  const espStatusDotEl = document.getElementById("espStatusDot");
+
+  // --- Rendering ---
+  function renderSpeed() {
+    speedValueEl.textContent = Math.round(state.speed);
+  }
+
+  function renderRpm() {
+    rpmValueEl.textContent = Math.round(state.rpm);
+    const minRpm = 600;
+    const maxRpm = 6500;
+    const minAngle = 135;
+    const maxAngle = 405;
+    const clamped = Math.max(minRpm, Math.min(maxRpm, state.rpm));
+    const ratio = (clamped - minRpm) / (maxRpm - minRpm);
+    const angle = minAngle + ratio * (maxAngle - minAngle);
+    rpmArcEl.style.transform = `rotate(${angle}deg)`;
+  }
+
+  function renderFuel() {
+    fuelValueEl.textContent = state.fuel.toFixed(0) + "%";
+    fuelBarEl.style.width = state.fuel + "%";
+  }
+
+  function renderTemp() {
+    tempValueEl.textContent = state.temp.toFixed(0) + "°C";
+    tempBarEl.style.width = ((state.temp - 60) / 60) * 100 + "%";
+  }
+
+  function renderGear() {
+    const spans = gearIndicatorsEl.querySelectorAll("span");
+    spans.forEach((s) => {
+      s.classList.toggle("active", s.dataset.gear === state.gear);
+    });
+  }
+
+  function renderMode() {
+    driveModeEl.textContent = state.modes[state.modeIndex];
+  }
+
+  // --- Driving physics loop ---
+  function physicsLoop() {
+    const accel = 0.25;
+    const brakeForce = 0.6;
+    const drag = 0.02;
+
+    // Throttle (W)
+    if (state.keys["w"]) {
+      state.throttle = Math.min(1, state.throttle + 0.05);
+    } else {
+      state.throttle = Math.max(0, state.throttle - 0.03);
+    }
+
+    // Brake (S)
+    if (state.keys["s"]) {
+      state.brake = Math.min(1, state.brake + 0.1);
+    } else {
+      state.brake = Math.max(0, state.brake - 0.1);
+    }
+
+    // Speed update
+    state.speed += state.throttle * accel * 5;
+    state.speed -= state.brake * brakeForce * 5;
+    state.speed -= state.speed * drag;
+
+    state.speed = Math.max(0, Math.min(180, state.speed));
+
+    // RPM follows speed
+    state.rpm = 800 + state.speed * 35 + state.throttle * 500;
+
+    // Steering (A/D)
+    if (state.keys["a"]) state.steeringAngle -= 2.5;
+    if (state.keys["d"]) state.steeringAngle += 2.5;
+
+    // Steering return to center
+    state.steeringAngle *= 0.92;
+
+    renderSpeed();
+    renderRpm();
+    renderFuel();
+    renderTemp();
+
+    requestAnimationFrame(physicsLoop);
+  }
+  physicsLoop();
+
+  // --- Keyboard controls ---
+  document.addEventListener("keydown", (e) => {
+    state.keys[e.key.toLowerCase()] = true;
+  });
+
+  document.addEventListener("keyup", (e) => {
+    state.keys[e.key.toLowerCase()] = false;
+  });
+
+  // Initial render
+  renderGear();
+  renderMode();
+  renderFuel();
+  renderTemp();
+</script>
